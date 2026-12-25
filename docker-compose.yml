@@ -1,0 +1,86 @@
+name: berl-studio
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: berl
+      POSTGRES_DB: studio
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U berl -d studio"]
+      interval: 3s
+      retries: 20
+  # Membuat tabel dan akun database, lalu selesai.
+  siapkan:
+    build: .
+    command: python -m app.siapkan
+    environment:
+      DATABASE_URL: postgresql://berl:${DB_PASSWORD:?}@db/studio
+      KONTEN_DB_PASSWORD: ${KONTEN_DB_PASSWORD:?}
+      VIDEO_DB_PASSWORD: ${VIDEO_DB_PASSWORD:?}
+      STUDIO_DB_PASSWORD: ${STUDIO_DB_PASSWORD:?}
+    depends_on:
+      db: {condition: service_healthy}
+  studio:
+    build: .
+    restart: unless-stopped
+    user: "1000:1000"
+    environment:
+      DATABASE_URL: postgresql://studio:${STUDIO_DB_PASSWORD:?}@db/studio
+      APP_PASSWORD: ${STUDIO_PASSWORD:?}
+      SESSION_SECRET: ${STUDIO_SESSION_SECRET:?}
+      TZ: Asia/Jakarta
+    ports: ["127.0.0.1:${PORT:-8090}:8090"]
+    volumes: ["/home/berldigi/produksi:/produksi"]
+    depends_on: &siap
+      siapkan: {condition: service_completed_successfully}
+    mem_limit: 1g
+  # Antrean tugas dan alat untuk agent Hermes. Agent memanggilnya di http://konten:8000 lewat jaringan agen.
+  konten:
+    build: .
+    command: python -m app.konten
+    restart: unless-stopped
+    environment:
+      KONTEN_DATABASE_URL: postgresql://konten:${KONTEN_DB_PASSWORD:?}@db/studio
+      RISET_TOKEN: ${RISET_TOKEN:?}
+      COPYWRITER_TOKEN: ${COPYWRITER_TOKEN:?}
+      CHECKER_TOKEN: ${CHECKER_TOKEN:?}
+      COPY_TOKEN: ${COPY_TOKEN:?}
+      KURATOR_TOKEN: ${KURATOR_TOKEN:?}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      TZ: Asia/Jakarta
+    networks: [default, agen]
+    volumes: ["/home/berldigi/produksi:/produksi:ro"]
+    depends_on: *siap
+    mem_limit: 512m
+  video:
+    build: {context: ., target: video}
+    command: python -m app.video
+    restart: unless-stopped
+    user: "1000:1000"
+    environment: &video
+      VIDEO_DATABASE_URL: postgresql://video:${VIDEO_DB_PASSWORD:?}@db/studio
+      TZ: Asia/Jakarta
+    volumes: ["/home/berldigi/produksi:/produksi"]
+    depends_on: *siap
+    mem_limit: 4g
+    cpus: 6
+  # Mengunduh, memotong, dan mewarnai footage baru. Terpisah dari render supaya antrean video tidak ikut tertahan.
+  kurasi:
+    build: {context: ., target: video}
+    command: python -m app.kurasi
+    restart: unless-stopped
+    user: "1000:1000"
+    environment: *video
+    volumes: ["/home/berldigi/produksi:/produksi"]
+    depends_on: *siap
+    mem_limit: 4g
+    cpus: 4
+volumes:
+  db:
+networks:
+  agen:
+    external: true
