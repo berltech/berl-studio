@@ -8,6 +8,7 @@ services:
       POSTGRES_DB: studio
       POSTGRES_PASSWORD: ${DB_PASSWORD:?}
     volumes: [db:/var/lib/postgresql/data]
+    networks: [default, tertutup]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U berl -d studio"]
       interval: 3s
@@ -21,6 +22,8 @@ services:
       KONTEN_DB_PASSWORD: ${KONTEN_DB_PASSWORD:?}
       VIDEO_DB_PASSWORD: ${VIDEO_DB_PASSWORD:?}
       STUDIO_DB_PASSWORD: ${STUDIO_DB_PASSWORD:?}
+      DESAIN_DB_PASSWORD: ${DESAIN_DB_PASSWORD:?}
+      POSTING_DB_PASSWORD: ${POSTING_DB_PASSWORD:?}
     depends_on:
       db: {condition: service_healthy}
   studio:
@@ -30,7 +33,9 @@ services:
     environment:
       DATABASE_URL: postgresql://studio:${STUDIO_DB_PASSWORD:?}@db/studio
       APP_PASSWORD: ${STUDIO_PASSWORD:?}
+      TTS_APP_KEY: ${TTS_APP_KEY:-}
       SESSION_SECRET: ${STUDIO_SESSION_SECRET:?}
+      PABRIK_TOKEN: ${PABRIK_TOKEN:?}
       TZ: Asia/Jakarta
     ports: ["127.0.0.1:${PORT:-8090}:8090"]
     volumes: ["/home/berldigi/produksi:/produksi"]
@@ -49,6 +54,9 @@ services:
       CHECKER_TOKEN: ${CHECKER_TOKEN:?}
       COPY_TOKEN: ${COPY_TOKEN:?}
       KURATOR_TOKEN: ${KURATOR_TOKEN:?}
+      DESAINER_TOKEN: ${DESAINER_TOKEN:?}
+      UPLOADER_TOKEN: ${UPLOADER_TOKEN:?}
+      EVALUATOR_TOKEN: ${EVALUATOR_TOKEN:?}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
       TZ: Asia/Jakarta
@@ -78,9 +86,43 @@ services:
     volumes: ["/home/berldigi/produksi:/produksi"]
     depends_on: *siap
     mem_limit: 4g
-    cpus: 4
+    cpus: 3
+  # Menggambar rancangan Agent Desainer. Jaringannya hanya sampai database, tanpa internet.
+  desain:
+    build: {context: ., target: desain}
+    command: python -m app.desain
+    restart: unless-stopped
+    init: true
+    user: "1000:1000"
+    environment:
+      DESAIN_DATABASE_URL: postgresql://desain:${DESAIN_DB_PASSWORD:?}@db/studio
+      HOME: /tmp
+    networks: [tertutup]
+    volumes: ["/home/berldigi/produksi/foto:/produksi/foto:ro", "/home/berldigi/produksi/gambar-jadi:/produksi/gambar-jadi"]
+    depends_on: *siap
+    shm_size: 512m
+    mem_limit: 1536m
+    cpus: 2
+  # Mengirim posting tepat waktu dan mengukur views.
+  posting:
+    build: .
+    command: python -m app.posting
+    restart: unless-stopped
+    user: "1000:1000"
+    environment:
+      POSTING_DATABASE_URL: postgresql://posting:${POSTING_DB_PASSWORD:?}@db/studio
+      TTS_APP_KEY: ${TTS_APP_KEY:-}
+      TTS_APP_SECRET: ${TTS_APP_SECRET:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      TZ: Asia/Jakarta
+    volumes: ["/home/berldigi/produksi:/produksi:ro"]
+    depends_on: *siap
+    mem_limit: 256m
 volumes:
   db:
 networks:
   agen:
     external: true
+  tertutup:
+    internal: true

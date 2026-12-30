@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StringConstraints
 
-from . import daftar, render
+from . import cerita, daftar, render
 
 DASAR = Path(os.environ.get("PRODUKSI", "/produksi"))
 MAKS_UNGGAH = 2 * 1024**3
@@ -28,18 +28,27 @@ Akun = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max
 Gaya = Literal[tuple(render.GAYA)]
 
 
+class Adegan(BaseModel):
+    adegan: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)]
+    teks: Annotated[str, StringConstraints(strip_whitespace=True, max_length=110)]
+
+
 class Isi(BaseModel):
+    alur: Annotated[list[Adegan], Field(max_length=cerita.MAKS)] = []
     copy_1: Panjang = ""
     copy_2: Panjang = ""
+    copy_3: Panjang = ""
     produk_1: Panjang = ""
     produk_2: Panjang = ""
     posisi_produk: Literal["", "tengah", "bawah"] = ""
     gaya: Gaya = "putih"
+    letak: Literal["atas", "bawah"] = "atas"
 
 
 class Lapisan(BaseModel):
-    template: Literal["1", "2"]
+    template: Literal["1", "2", "3"]
     isi: Isi
+    bagian: Literal[1, 2, 3] = 1
 
 
 class Bahan(BaseModel):
@@ -49,7 +58,7 @@ class Bahan(BaseModel):
 
 class Pesanan(BaseModel):
     mode: Literal["satu", "campur"]
-    template: Literal["1", "2"]
+    template: Literal["1", "2", "3"]
     copy_: Annotated[list[Isi], Field(alias="copy", min_length=1, max_length=60)]
     bahan: Annotated[list[Bahan], Field(max_length=40)] = []
     produk: Pendek = ""
@@ -63,7 +72,7 @@ class Pesanan(BaseModel):
 
 class MintaCopy(BaseModel):
     produk: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=60)]
-    template: Literal["1", "2"]
+    template: Literal["1", "2", "3"]
     jumlah: Annotated[int, Field(ge=3, le=30)] = 12
     arahan: Panjang = ""
 
@@ -76,6 +85,7 @@ class PutusanCopy(BaseModel):
 class PutusanVideo(BaseModel):
     ids: Annotated[list[int], Field(min_length=1, max_length=300)]
     keputusan: Literal["disetujui", "ditolak"]
+    alasan: Annotated[str, StringConstraints(strip_whitespace=True, max_length=600)] = ""
 
 
 class HapusVideo(BaseModel):
@@ -114,6 +124,13 @@ def gambar_drive(fid, tujuan):
     os.replace(t.name, tujuan)
 
 
+def menunggu(conn):
+    """Jumlah yang menunggu keputusan pemilik, dipakai di menu dan halaman depan."""
+    return conn.execute("""select (select count(*) from video where status = 'jadi') hasil, (select count(*) from naskah where status = 'menunggu') naskah,
+        (select count(*) from gambar where status = 'menunggu') gambar, (select count(*) from animasi where status = 'tinjau') animasi,
+        (select count(*) from posting where status = 'menunggu' or (status = 'terkirim' and tahap is null and link is null)) jadwal""").fetchone()
+
+
 def buat_router(db, expand):
     r = APIRouter(prefix="/api/studio")
     Db = Annotated[object, Depends(db)]
@@ -129,7 +146,25 @@ def buat_router(db, expand):
             produk=produk, akun=[a["akun"] for a in conn.execute("select akun from (select akun from video union select akun from footage_akun) x where akun !~ '^contoh' group by 1 order by 1")],
             kode=kode_produk(), sinkron=conn.execute("select status, pesan, dibuat from sinkron order by id desc limit 1").fetchone(),
             template={k: dict(nama=t["nama"], wajib=t["wajib"]) for k, t in render.TEMPLATE.items()},
-            gaya={k: g["nama"] for k, g in render.GAYA.items()})
+            gaya={k: g["nama"] for k, g in render.GAYA.items()}, menunggu=menunggu(conn))
+
+    @r.get("/beranda")
+    def beranda(conn: Db):
+        """Semua yang menunggu keputusan pemilik dan yang sedang dikerjakan agent, untuk halaman depan."""
+        satu = lambda q: conn.execute(q).fetchone()["n"]
+        return dict(
+            menunggu=menunggu(conn),
+            video=conn.execute("select id, akun, isi, durasi from video where status = 'jadi' order by id desc limit 12").fetchall(),
+            naskah=conn.execute("select id, hook, brand, produk, durasi from naskah where status = 'menunggu' order by id desc limit 4").fetchall(),
+            gambar=conn.execute("""select g.id, g.judul, p.brand, p.ukuran from gambar g join permintaan_gambar p on p.id = g.permintaan_id
+                where g.status = 'menunggu' order by g.id desc limit 6""").fetchall(),
+            animasi=conn.execute("select id, topik, status, tahap, persen, naskah->>'judul' judul from animasi where status in ('antre','menulis','tinjau','siap','membuat') order by id limit 8").fetchall(),
+            posting=conn.execute("""select p.id, p.jadwal, a.nama akun, a.platform, p.isi from posting p join akun_sosmed a on a.id = p.akun_id
+                where p.status = 'terjadwal' and p.jadwal > now() - interval '1 hour' order by p.jadwal limit 5""").fetchall(),
+            jalan=dict(video=satu("select count(*) n from video where status in ('antre','proses')"), naskah=satu("select count(*) n from naskah where status in ('diperiksa','revisi')"),
+                       ide=satu("select count(*) n from ide where status = 'baru'"), gambar=satu("select count(*) n from permintaan_gambar where status = 'antre'"),
+                       bahan=satu("select count(*) n from kurasi where status in ('antre','lihat','potong')")),
+            akun=satu("select count(*) n from akun_sosmed where aktif"))
 
     @r.get("/footage")
     def footage(conn: Db, folder: Annotated[str, Query(max_length=300)] = "", q: Annotated[str, Query(max_length=100)] = "",
@@ -199,6 +234,10 @@ def buat_router(db, expand):
                 isi.append(b)
         return [b["id"] for b in ambil("pembuka", 1) + isi + ambil("penutup", 1)]
 
+    @r.get("/produk/{kode}/adegan")
+    def daftar_adegan(kode: str, conn: Db):
+        return [dict(kode=k, keterangan=a["keterangan"], letak=a["letak"], jumlah=len(a["klip"]), contoh=a["klip"][0]["id"]) for k, a in cerita.baca_adegan(conn, kode.upper()).items()]
+
     @r.get("/potongan/{item}/gambar")
     def gambar_potongan(item: int):
         file = DASAR / "gambar" / f"{item}.jpg"
@@ -211,18 +250,32 @@ def buat_router(db, expand):
         """Lapisan copy yang sama persis dengan hasil render. Foto dari link Drive baru tampil di video jadinya."""
         isi = {k: v for k, v in body.isi.model_dump().items() if v}
         for k in render.TEMPLATE[body.template]["wajib"]:
-            isi.setdefault(k, "Copy di sini" if k.startswith("copy") else "Nama produk")
+            isi.setdefault(k, f"Copy {k[-1]} di sini" if body.template == "3" else "Copy di sini" if k.startswith("copy") else "Nama produk")
         try:
-            png = render.lapisan(body.template, isi, DASAR / "produk")
+            png = render.lapisan(body.template, isi, DASAR / "produk", bagian=body.bagian)
         except render.TidakBisa as e:
             raise HTTPException(422, str(e)) from None
         out = io.BytesIO()
         png.resize((render.W // 2, render.H // 2)).save(out, "PNG")
         return Response(out.getvalue(), media_type="image/png")
 
+    def susun_cerita(conn, p: Pesanan):
+        if not p.produk or not p.akun:
+            raise HTTPException(422, "Pilih produk dan isi minimal satu akun.")
+        akun = list(dict.fromkeys(a.lstrip("@").lower() for a in p.akun))
+        try:
+            siap, masalah = cerita.susun(conn, p.produk.upper(), [[a.model_dump() for a in c.alur] for c in p.copy_ if c.alur], akun, p.jumlah, DASAR / "produk")
+        except render.TidakBisa as e:
+            raise HTTPException(422, str(e)) from None
+        for i, x in enumerate(siap):
+            x["isi"]["gaya"], x["caption"] = p.gaya[i % len(p.gaya)], p.caption
+        return siap, masalah, 0
+
     def susun(conn, p: Pesanan):
         """Pesanan dari layar diubah ke bentuk tabel yang sama dengan spreadsheet, supaya aturannya hanya ada di satu tempat."""
-        kolom = ["footage", "akun", "jumlah", *Isi.model_fields, "template", "warna", "caption"]
+        if p.mode == "campur" and any(c.alur for c in p.copy_):
+            return susun_cerita(conn, p)
+        kolom = ["footage", "akun", "jumlah", *(k for k in Isi.model_fields if k not in ("alur", "letak")), "template", "warna", "caption"]
         out = io.StringIO()
         w = csv.DictWriter(out, kolom)
         w.writeheader()
@@ -237,13 +290,13 @@ def buat_router(db, expand):
                     raise HTTPException(404, "Footage tidak ada di pustaka.")
                 link = f"https://drive.google.com/file/d/{k[6:]}/view" if k.startswith("drive:") else k
                 for c in p.copy_:
-                    w.writerow(dict(footage=link, akun=b.akun, **c.model_dump(), **tetap))
+                    w.writerow(dict(footage=link, akun=b.akun, **c.model_dump(exclude={"alur", "letak"}), **tetap))
         else:
             if not p.produk or not p.akun:
                 raise HTTPException(422, "Pilih produk dan isi minimal satu akun.")
             for a in p.akun:
                 for c in p.copy_:
-                    w.writerow(dict(footage=p.produk, akun=a, jumlah=p.jumlah, **c.model_dump(), **tetap))
+                    w.writerow(dict(footage=p.produk, akun=a, jumlah=p.jumlah, **c.model_dump(exclude={"alur", "letak"}), **tetap))
         pemilik = [(x["footage"], x["akun"]) for x in conn.execute("select footage, akun from footage_akun")]
         kode = {x["produk"] for x in conn.execute("select distinct produk from potongan where aktif")}
         try:
@@ -278,13 +331,15 @@ def buat_router(db, expand):
 
     @r.post("/copy", status_code=202)
     def minta_copy(body: MintaCopy, conn: Db):
+        if body.template == "3" and not cerita.baca_adegan(conn, body.produk.upper()):
+            raise HTTPException(409, f"Klip {body.produk.upper()} belum punya kode adegan, jadi agent belum bisa menulis copy yang cocok dengan gambarnya.")
         if conn.execute("select count(*) n from permintaan_copy where status = 'antre'").fetchone()["n"] >= 5:
             raise HTTPException(409, "Sudah ada 5 permintaan yang antre. Tunggu sebentar.")
         return conn.execute("insert into permintaan_copy (produk, template, jumlah, arahan) values (%s, %s, %s, %s) returning id",
                             (body.produk, body.template, body.jumlah, body.arahan)).fetchone()
 
     @r.get("/copy")
-    def daftar_copy(conn: Db, produk: Annotated[str, Query(max_length=60)], template: Literal["1", "2"] = "1"):
+    def daftar_copy(conn: Db, produk: Annotated[str, Query(max_length=60)], template: Literal["1", "2", "3"] = "1"):
         return dict(
             copy=conn.execute("""select id, isi, sudut, status from copy_layar where produk = %s and template = %s and status <> 'dibuang'
                                  order by status = 'dipakai', id desc limit 90""", (produk, template)).fetchall(),
@@ -303,18 +358,26 @@ def buat_router(db, expand):
     @r.get("/hasil")
     def hasil(conn: Db, status: Literal["jadi", "disetujui", "ditolak", "proses", "gagal"] = "jadi", akun: Annotated[str, Query(max_length=40)] = ""):
         daftar_status = ["antre", "proses"] if status == "proses" else [status]
-        rows = conn.execute("""select v.id, v.dibuat, v.batch, v.akun, v.template, v.isi, v.caption, v.status, v.pesan, v.durasi, v.footage, p.nama
-            from video v left join pustaka p on p.kunci = v.footage where v.status = any(%s) and (%s = '' or v.akun = %s)
+        rows = conn.execute("""select v.id, v.dibuat, v.batch, v.akun, v.template, v.isi, v.caption, v.status, v.pesan, v.durasi, v.footage, p.nama,
+            a.tinjauan, a.mode, a.produk_id, p.id pustaka_id, p.folder
+            from video v left join lateral (select tinjauan, mode, produk_id from animasi where video_id = v.id order by id desc limit 1) a on true left join pustaka p on p.kunci = v.footage where v.status = any(%s) and (v.status <> 'disetujui' or v.file is not null) and (%s = '' or v.akun = %s)
             order by v.id desc limit 120""", (daftar_status, akun, akun)).fetchall()
         jumlah = {k: 0 for k in ("jadi", "disetujui", "ditolak", "proses", "gagal")}
-        for x in conn.execute("select status, count(*) n from video where %s = '' or akun = %s group by 1", (akun, akun)):
+        for x in conn.execute("select status, count(*) n from video where (status <> 'disetujui' or file is not null) and (%s = '' or akun = %s) group by 1", (akun, akun)):
             jumlah["proses" if x["status"] == "antre" else x["status"]] += x["n"]
         return dict(rows=rows, jumlah=jumlah, akun=[x["akun"] for x in conn.execute("select distinct akun from video order by 1")])
 
     @r.post("/hasil/keputusan")
     def putuskan(body: PutusanVideo, conn: Db):
-        n = conn.execute("update video set status = %s where id = any(%s) and status in ('jadi', 'disetujui', 'ditolak')", (body.keputusan, body.ids)).rowcount
-        return dict(diubah=n)
+        n = conn.execute("""update video set status = %s where id = any(%s) and status in ('jadi', 'disetujui', 'ditolak')
+            and not exists (select 1 from animasi a where a.video_id = video.id and a.status <> 'jadi')""", (body.keputusan, body.ids)).rowcount
+        if body.keputusan == "ditolak" and body.alasan:
+            for i in body.ids:
+                conn.execute("insert into masukan_video (video_id, animasi, jenis, catatan, produk) select v.id, batch like 'animasi-%%', 'tolak', %s, coalesce((select f.nama from animasi a join foto_produk f on f.id = a.produk_id where a.video_id = v.id limit 1), case when footage like 'produk:%%' then substr(footage, 8) else '' end) from video v where v.id = %s", (body.alasan, i))
+        # terbit.py memakai DASAR dari sini, jadi impornya ditunda.
+        from .terbit import setelah_putusan_video
+        dijadwalkan, masalah = setelah_putusan_video(conn, body.ids, body.keputusan == "disetujui")
+        return dict(diubah=n, dijadwalkan=dijadwalkan, masalah=masalah)
 
     @r.post("/hasil/hapus")
     def hapus(body: HapusVideo, conn: Db):

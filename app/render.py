@@ -32,6 +32,9 @@ TEMPLATE = {
     "2": {"nama": "Perbandingan kiri dan kanan", "wajib": ["copy_1", "copy_2", "produk_1", "produk_2"],
           "elemen": [("copy_1", (0.04, 0.19, 0.485, 0.34), 60, 34, 4), ("copy_2", (0.515, 0.19, 0.96, 0.34), 60, 34, 4),
                      ("produk_1", (0.04, 0.42, 0.485, 0.66), 42, 28, 9), ("produk_2", (0.515, 0.42, 0.96, 0.66), 42, 28, 9)]},
+    # Tiga copy di tempat yang sama, tampil bergantian. Orang menonton lebih lama karena menunggu lanjutannya.
+    "3": {"nama": "Copy bertahap: pembuka, lanjutan, penutup", "wajib": ["copy_1", "copy_2", "copy_3"], "bertahap": True,
+          "elemen": [(f"copy_{i}", (0.09, 0.19, 0.91, 0.34), 76, 40, 4) for i in (1, 2, 3)]},
 }
 
 
@@ -164,8 +167,8 @@ def susun_foto(kanvas, files, kotak):
         kanvas.alpha_composite(foto, (x0 + geser + k * (lebar + jarak) + (lebar - foto.width) // 2, y0 + r * (tinggi + jarak)))
 
 
-def lapisan(template, isi, folder_produk, ambil_foto=None):
-    """ambil_foto mengubah ID Drive menjadi file. Tanpa itu, link hanya diperiksa bentuknya."""
+def lapisan(template, isi, folder_produk, ambil_foto=None, bagian=1):
+    """Template bertahap hanya menggambar satu bagian, tapi semua bagiannya tetap diperiksa. ambil_foto mengubah ID Drive menjadi file. Tanpa itu, link hanya diperiksa bentuknya."""
     t = TEMPLATE.get(template)
     if not t:
         raise TidakBisa(f"Template {template} tidak ada. Pilih {' atau '.join(TEMPLATE)}.")
@@ -175,8 +178,12 @@ def lapisan(template, isi, folder_produk, ambil_foto=None):
     gaya = isi.get("gaya") or "putih"
     if gaya not in GAYA:
         raise TidakBisa(f"Gaya {gaya} tidak ada. Pilih {', '.join(GAYA)}.")
-    kanvas = Image.new("RGBA", (W, H))
+    kanvas = utama = Image.new("RGBA", (W, H))
     for nama, kotak, besar, kecil, maks in t["elemen"]:
+        if isi.get("letak") == "bawah" and nama.startswith("copy"):
+            kotak = (kotak[0], kotak[1] + 0.41, kotak[2], kotak[3] + 0.41)
+        if t.get("bertahap"):
+            kanvas = utama if nama == f"copy_{bagian}" else Image.new("RGBA", (W, H))
         if nama.startswith("produk"):
             geser = POSISI_PRODUK[posisi]
             kotak = (kotak[0], kotak[1] + geser, kotak[2], kotak[3] + geser)
@@ -193,7 +200,7 @@ def lapisan(template, isi, folder_produk, ambil_foto=None):
             tempel_foto(kanvas, foto, kotak)
         else:
             tulis(kanvas, nama, re.sub(r"\s*;\s*", "\n", teks) if nama.startswith("produk") else teks, kotak, besar, kecil, maks, gaya)
-    return kanvas
+    return utama
 
 
 def jalankan(*args):
@@ -230,6 +237,13 @@ def siapkan(sumber, tujuan, maks_detik=90, olah_warna=True):
 
 
 PANJANG = {"pembuka": 2.2, "isi": 1.6, "penutup": 2.4}
+
+
+def detik(p):
+    """Lama satu potongan: dari perannya, atau langsung angka detik."""
+    return PANJANG[p] if isinstance(p, str) else p
+
+
 ZOOM = 0.05
 
 
@@ -241,17 +255,41 @@ def gerak(nomor, detik):
             ":interpolation=cubic:sense=source:eval=frame")
 
 
-def buat(footage, png, tujuan):
-    """footage: satu file, atau daftar (file, peran) untuk video campuran."""
+def pergantian(footage):
+    """Detik saat copy kedua dan ketiga muncul. Pada video campuran, pas dengan pergantian gambarnya."""
+    if isinstance(footage, list):
+        lama = [detik(p) for _, p in footage]
+        return round(lama[0], 3), round(sum(lama[:-1]), 3)
+    durasi = info(footage)[0]
+    return round(min(3.0, durasi * 0.34), 3), round(durasi * 0.7, 3)
+
+
+def buat(footage, png, tujuan, tampil=None):
+    """footage: satu file, atau daftar (file, peran) untuk video campuran. png: satu lapisan, atau beberapa lapisan yang tampil bergantian.
+    tampil: (mulai, selesai) tiap lapisan. Kalau kosong, pergantiannya mengikuti template bertahap."""
+    lapis = png if isinstance(png, list) else [png]
+    if tampil:
+        waktu = [f":enable='gte(t,{a})*lt(t,{b + (1 if i == len(tampil) - 1 else 0)})'" for i, (a, b) in enumerate(tampil)]
+    elif len(lapis) == 1:
+        waktu = [""]
+    else:
+        a, b = pergantian(footage)
+        waktu = [f":enable='lt(t,{a})'", f":enable='gte(t,{a})*lt(t,{b})'", f":enable='gte(t,{b})'"]
+
+    def tempel(dari, awal):
+        rantai = ""
+        for i, w in enumerate(waktu):
+            rantai += f"[{dari if i == 0 else f'o{i}'}][{awal + i}:v]overlay=0:0:format=auto{w}" + (f"[o{i + 1}];" if i < len(waktu) - 1 else "")
+        return rantai + ",format=yuv420p"
     sementara = tujuan.with_suffix(".part.mp4")
     if isinstance(footage, list):
         masukan = [x for f, _ in footage for x in ("-i", str(f))]
         n = len(footage)
-        potong = "".join(f"[{i}:v]trim=duration={PANJANG[p]},setpts=PTS-STARTPTS,{gerak(i, PANJANG[p])}[v{i}];" for i, (_, p) in enumerate(footage))
-        saring = potong + "".join(f"[v{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=0[g];[g][{n}:v]overlay=0:0:format=auto,format=yuv420p"
+        potong = "".join(f"[{i}:v]trim=duration={detik(p)},setpts=PTS-STARTPTS,{gerak(i, detik(p))}[v{i}];" for i, (_, p) in enumerate(footage))
+        saring = potong + "".join(f"[v{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=0[g];" + tempel("g", n)
     else:
-        masukan, saring = ["-i", str(footage)], "[0:v][1:v]overlay=0:0:format=auto,format=yuv420p"
-    jalankan("ffmpeg", "-v", "error", "-y", *masukan, "-i", str(png), "-filter_complex", saring,
+        masukan, saring = ["-i", str(footage)], tempel("0:v", 1)
+    jalankan("ffmpeg", "-v", "error", "-y", *masukan, *(x for p in lapis for x in ("-i", str(p))), "-filter_complex", saring,
              "-an", "-map_metadata", "-1", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-maxrate", "12M", "-bufsize", "24M",
              "-threads", "6", "-movflags", "+faststart", str(sementara))
     sementara.replace(tujuan)

@@ -2,23 +2,27 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>Studio Konten B Erl Group</title>
-<link rel="icon" href="data:,">
-<link rel="preload" href="/static/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#ffffff">
+<title>Studio Konten</title>
+<link rel="icon" href="/static/ikon.png" type="image/png">
+<link rel="preload" href="/static/fonts/jakarta.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/studio.css">
 <script src="/static/theme.js"></script>
 <script type="module" src="/static/studio.js"></script>
 </head>
 <body>
 <a class="lompat" href="#isi">Langsung ke isi</a>
-<header class="atas">
-  <p class="merek">Studio Konten</p>
-  <nav id="menu" aria-label="Halaman" hidden></nav>
-  <div class="alat"><button id="tema" type="button" class="sunyi"></button><button id="keluar" type="button" class="sunyi" hidden>Keluar</button></div>
+<header class="strip">
+  <a class="merek" href="#/beranda"><img src="/static/logo-emas.webp" alt="B Erl Cosmetics" width="104" height="50"><span>Studio Konten</span></a>
+  <nav id="menu" aria-label="Menu utama"></nav>
+  <div class="alat"><button type="button" class="tema"></button><button type="button" class="keluar"></button></div>
 </header>
+<nav id="menu-sub" aria-label="Halaman di bagian ini" hidden></nav>
 <main id="isi" tabindex="-1"></main>
+<nav id="menu-bawah" aria-label="Menu utama"></nav>
+<p id="kabar" role="status" aria-live="polite"></p>
 <noscript><p>Studio ini butuh JavaScript. Aktifkan di browser, lalu muat ulang halaman.</p></noscript>
 </body>
 </html>

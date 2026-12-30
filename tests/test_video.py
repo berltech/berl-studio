@@ -1,3 +1,6 @@
+import subprocess
+
+import numpy as np
 import pytest
 
 from app import daftar, render
@@ -132,3 +135,29 @@ def test_style_does_not_make_a_new_video():
     head = HEAD.replace("caption", "gaya,caption")
     siap, masalah = daftar.baca(head + f"{A},satu,1,Halo,,,,,hitam,\n{B},dua,1,Halo,,,,,neon,\n{A},satu,1,Halo,,,,,polos,", (), "/x")
     assert siap[0]["isi"]["gaya"] == "hitam" and "neon" in masalah[0]["pesan"] and "Sama persis" in masalah[1]["pesan"]
+
+
+def test_staged_copy_swaps_with_the_pictures(tmp_path):
+    klip = [tmp_path / f"{i}.mp4" for i in range(5)]
+    for i, k in enumerate(klip):
+        render.jalankan("ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color=c=0x{40 * i:02x}4040:s=1080x1920:r=30:d=2.5", "-pix_fmt", "yuv420p", str(k))
+    isi = dict(copy_1="Pembuka", copy_2="Lanjutan yang agak panjang", copy_3="Penutup")
+    png = []
+    for b in (1, 2, 3):
+        png.append(tmp_path / f"{b}.png")
+        render.lapisan("3", isi, tmp_path, bagian=b).save(png[-1])
+    footage = list(zip(klip, ["pembuka", "isi", "isi", "isi", "penutup"]))
+    render.buat(footage, png, tmp_path / "v.mp4")
+    a, b = render.pergantian(footage)
+    assert (a, b) == (2.2, 7.0)
+
+    def lebar(detik):
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(detik), "-i", str(tmp_path / "v.mp4"), "-frames:v", "1", "-vf", "crop=1080:120:0:400,format=gray", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+        return int((np.frombuffer(raw, np.uint8).reshape(-1, 1080).max(0) > 235).sum())
+    p, l, t = lebar(a - 0.2), lebar(a + 0.2), lebar(b + 0.2)
+    assert l > p + 100 and l > t + 100 and lebar(b - 0.2) == pytest.approx(l, abs=6)
+
+
+def test_staged_copy_needs_all_three_parts(tmp_path):
+    with pytest.raises(render.TidakBisa, match="copy_3"):
+        render.lapisan("3", dict(copy_1="A", copy_2="B"), tmp_path)

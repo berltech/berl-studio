@@ -27,7 +27,7 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 
-from . import render
+from . import cerita, konten_terbit, performa, render
 
 log = logging.getLogger("uvicorn.error")
 pool = ConnectionPool(os.environ["KONTEN_DATABASE_URL"], min_size=1, max_size=4, open=False, kwargs={"row_factory": dict_row})
@@ -77,7 +77,7 @@ def tren_google_indonesia() -> list[dict]:
 def hasil_konten_sebelumnya() -> dict:
     """Keputusan pemilik atas naskah terakhir, dan performa konten yang sudah tayang bila ada."""
     with pool.connection() as conn:
-        return {"keputusan_pemilik": keputusan_terakhir(conn, n=25), "performa_tayang": "Belum ada data. Publisher belum aktif."}
+        return {"keputusan_pemilik": keputusan_terakhir(conn, n=25), "performa_tayang": performa.contoh(conn, n=15)}
 
 
 @riset.tool()
@@ -213,6 +213,7 @@ def tugas_copywriter(conn):
         return None
     ide = ambil(conn, "ide", "status = 'baru'")
     return ide and {"jenis": "baru", "ide": {k: ide[k] for k in ("id", "brand", "produk", "judul", "sudut", "sumber", "bukti", "link")},
+                    "performa_tayang": performa.contoh(conn, ide["brand"], 6),
                     "hook_yang_sudah_dipakai": [r["hook"] for r in conn.execute(
                         "select hook from naskah where brand = %s order by id desc limit 25", (ide["brand"],))],
                     "keputusan_pemilik": keputusan_terakhir(conn, ide["brand"])}
@@ -253,9 +254,15 @@ def beri_hasil(naskah_id: int, hasil: Literal["lolos", "revisi"],
 
 # Copy layar: kalimat pendek yang ditempel di video
 
+class AdeganCopy(BaseModel):
+    adegan: Annotated[str, Field(max_length=40, description="Kode persis dari adegan_tersedia")]
+    teks: Annotated[Teks, Field(max_length=110, description="Kalimat tentang gambar di adegan itu, paling banyak 8 kata")]
+
+
 class CopyVideo(BaseModel):
-    copy_1: Annotated[Teks, Field(max_length=110, description="Template 1: satu-satunya copy. Template 2: copy sisi kiri")]
-    copy_2: Annotated[str, Field(max_length=60, description="Hanya template 2: copy sisi kanan")] = ""
+    alur: Annotated[list[AdeganCopy], Field(max_length=6, description="Hanya template 3: 3 sampai 6 adegan berurutan, masing-masing dengan teksnya")] = []
+    copy_1: Annotated[str, Field(max_length=110, description="Template 1: satu-satunya copy. Template 2: copy sisi kiri. Template 3: kosongkan, pakai alur")] = ""
+    copy_2: Annotated[str, Field(max_length=90, description="Hanya template 2: copy sisi kanan")] = ""
     produk_1: Annotated[str, Field(max_length=120, description="Hanya template 2: nama produk sisi kiri, dipisah titik koma")] = ""
     produk_2: Annotated[str, Field(max_length=120, description="Hanya template 2: nama produk sisi kanan, dipisah titik koma")] = ""
     sudut: Annotated[Teks, Field(max_length=120, description="Kenapa orang berhenti scroll, satu kalimat")]
@@ -266,8 +273,10 @@ def tugas_copy_layar(conn):
     if not p:
         return None
     contoh = lambda syarat, n: conn.execute(f"select isi, sudut, alasan from copy_layar where {syarat} order by id desc limit %s", (n,)).fetchall()
-    return {"permintaan_id": p["id"], "produk": p["produk"], "template": f"{p['template']}: {render.TEMPLATE[p['template']]['nama']}", "jumlah": p["jumlah"],
-            "arahan_pemilik": p["arahan"] or "Tidak ada arahan khusus.",
+    ada = cerita.baca_adegan(conn, p["produk"].upper()) if p["template"] == "3" else {}
+    return {**({"adegan_tersedia": [{"adegan": k, "gambarnya": a["keterangan"], "jumlah_klip": len(a["klip"])} for k, a in ada.items()]} if ada else {}),
+            "permintaan_id": p["id"], "produk": p["produk"], "template": f"{p['template']}: {render.TEMPLATE[p['template']]['nama']}", "jumlah": p["jumlah"],
+            "arahan_pemilik": p["arahan"] or "Tidak ada arahan khusus.", "performa_tayang": performa.contoh(conn, n=8),
             "pernah_dipakai_pemilik": [x["isi"] for x in contoh("status = 'dipakai'", 30)],
             "dibuang_pemilik": [{"copy": x["isi"], "alasan": x["alasan"]} for x in contoh("status = 'dibuang'", 40)],
             "sudah_ada_untuk_produk_ini": [x["copy_1"] for x in conn.execute(
@@ -284,21 +293,28 @@ def simpan_copy(permintaan_id: int, copy: Annotated[list[CopyVideo], Field(min_l
         if not p or p["status"] == "macet":
             raise ValueError(f"Permintaan {permintaan_id} tidak tersedia.")
         sudah = conn.execute("select count(*) n from copy_layar where permintaan_id = %s", (permintaan_id,)).fetchone()["n"]
+        ada = cerita.baca_adegan(conn, p["produk"].upper()) if p["template"] == "3" else {}
         for c in copy:
             if sudah + tersimpan >= p["jumlah"]:
                 break
-            isi = {k: v.strip() for k, v in c.model_dump().items() if k != "sudut" and v.strip()}
+            isi = {k: v.strip() for k, v in c.model_dump(exclude={"sudut", "alur"}).items() if v.strip()}
             isi = {k: v for k, v in isi.items() if k in render.TEMPLATE[p["template"]]["wajib"]}
+            alur = [{"adegan": a.adegan.strip(), "teks": a.teks.strip()} for a in c.alur]
+            if ada:
+                isi = {"alur": alur, "copy_1": alur[0]["teks"] if alur else "", "copy_2": " / ".join(a["teks"] for a in alur[1:])}
             try:
-                tanpa_pisah_panjang(*isi.values())
-                render.lapisan(p["template"], isi, PRODUKSI / "produk")
+                tanpa_pisah_panjang(*(a["teks"] for a in alur), *(v for v in isi.values() if isinstance(v, str)))
+                if ada:
+                    cerita.periksa(alur, ada, PRODUKSI / "produk")
+                else:
+                    render.lapisan(p["template"], isi, PRODUKSI / "produk")
                 mirip = conn.execute("""select isi->>'copy_1' t from copy_layar where produk = %s and template = %s
                     and similarity(coalesce(isi->>'copy_1', '') || ' ' || coalesce(isi->>'copy_2', ''), %s) > 0.6 limit 1""",
                                      (p["produk"], p["template"], f"{isi.get('copy_1', '')} {isi.get('copy_2', '')}")).fetchone()
                 if mirip:
                     raise ValueError(f"Terlalu mirip dengan: {mirip['t']}")
             except (ValueError, render.TidakBisa) as e:
-                ditolak.append({"copy": c.copy_1, "alasan": str(e)})
+                ditolak.append({"copy": isi.get("copy_1", ""), "alasan": str(e)})
                 continue
             conn.execute("insert into copy_layar (permintaan_id, produk, template, isi, sudut) values (%s, %s, %s, %s, %s)",
                          (permintaan_id, p["produk"], p["template"], Jsonb(isi), c.sudut))
@@ -402,7 +418,8 @@ class Token:
 
 
 LAYANAN = {"riset": (riset, None), "copywriter": (copywriter, tugas_copywriter), "checker": (checker, tugas_checker),
-           "copy": (copy_layar, tugas_copy_layar), "kurator": (kurator, tugas_kurator)}
+           "copy": (copy_layar, tugas_copy_layar), "kurator": (kurator, tugas_kurator),
+           **konten_terbit.pasang(pool, layanan, tanpa_pisah_panjang, ambil, kabari, PRODUKSI, DASHBOARD)}
 mounts, apps = [], []
 for nama, (server, ambil_tugas) in LAYANAN.items():
     web = server.streamable_http_app()

@@ -13,8 +13,10 @@ from psycopg_pool import ConnectionPool
 from pydantic import BaseModel
 from starlette.middleware.sessions import SessionMiddleware
 
+from .animasi import buat_pabrik, buat_router as router_animasi
 from .pecah import expand
 from .studio import buat_router
+from .terbit import buat_router as router_terbit
 
 STATIS = Path(__file__).parent / "static"
 pool = ConnectionPool(os.environ["DATABASE_URL"], min_size=1, max_size=8, open=False, kwargs={"row_factory": dict_row})
@@ -33,6 +35,11 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 @app.middleware("http")
 async def jaga(request: Request, call_next):
     path = request.url.path
+    # Pekerja animasi memakai token sendiri dan hanya bisa membuka alamat pabrik.
+    if path.startswith("/api/pabrik/"):
+        if not hmac.compare_digest(request.headers.get("x-pabrik", "").encode(), os.environ["PABRIK_TOKEN"].encode()):
+            return JSONResponse({"detail": "Ditolak."}, 401)
+        return await call_next(request)
     if path.startswith("/api/") and path != "/api/login" and not request.session.get("studio"):
         return JSONResponse({"detail": "Sesi berakhir. Masuk lagi."}, 401)
     if request.method != "GET":
@@ -82,6 +89,9 @@ def keluar(request: Request):
 
 
 app.include_router(buat_router(db, expand))
+app.include_router(router_animasi(db))
+app.include_router(buat_pabrik(db))
+app.include_router(router_terbit(db))
 
 
 @app.get("/api/studio/video/{item}")

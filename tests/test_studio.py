@@ -12,7 +12,9 @@ from app import studio
 from app.studio_app import app
 
 ADMIN = os.environ["ADMIN_DATABASE_URL"]
-assert ADMIN.endswith("/studio_uji"), "Tes ini mengosongkan tabel, jadi hanya boleh di database uji."
+if ADMIN.rsplit("/", 1)[-1] not in ("studio_uji", "studio_uji2", "studio_uji3", "studio_uji4"):
+    # Tidak memakai assert, karena pesannya ikut mencetak password database.
+    raise SystemExit("Tes ini mengosongkan tabel, jadi hanya boleh di database uji.")
 
 
 def sql(q, *a):
@@ -83,7 +85,7 @@ def test_review_download_delete(c):
         ids += [sql("""insert into video (batch, baris, footage, akun, template, isi, caption, sidik, status, file, durasi)
                        values ('u', 1, 'k', 'satu', '1', '{"copy_1": "Halo"}', 'cap', %s, 'jadi', %s, 5) returning id""", f"s{i}", f"satu/{i}.mp4")[0][0]]
     assert c.get("/api/studio/unduh?akun=satu").status_code == 404
-    assert c.post("/api/studio/hasil/keputusan", json=dict(ids=ids[:1], keputusan="disetujui")).json() == {"diubah": 1}
+    assert c.post("/api/studio/hasil/keputusan", json=dict(ids=ids[:1], keputusan="disetujui")).json()["diubah"] == 1
     isi = zipfile.ZipFile(io.BytesIO(c.get("/api/studio/unduh?akun=satu").content))
     assert sorted(isi.namelist()) == ["caption.txt", f"satu-{ids[0]}.mp4"]
     assert c.get("/api/studio/hasil").json()["jumlah"] == dict(jadi=1, disetujui=1, ditolak=0, proses=0, gagal=0)

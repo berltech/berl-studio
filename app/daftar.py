@@ -9,7 +9,7 @@ import urllib.request
 
 from .render import TEMPLATE, TidakBisa, lapisan
 
-KOLOM = ["footage", "akun", "jumlah", "template", "copy_1", "copy_2", "produk_1", "produk_2", "posisi_produk", "warna", "gaya", "caption"]
+KOLOM = ["footage", "akun", "jumlah", "template", "copy_1", "copy_2", "copy_3", "produk_1", "produk_2", "posisi_produk", "warna", "gaya", "caption"]
 MAKS_BARIS = 300
 MAKS_JUMLAH = 60
 
@@ -77,7 +77,7 @@ def baca(teks, pemilik, folder_produk, produk=()):
             template = r["template"].lower().removeprefix("template").strip()
             if not campuran and pemilik.setdefault(kunci, akun) != akun:
                 raise TidakBisa(f"Footage ini sudah dipakai akun @{pemilik[kunci]}. Satu footage hanya untuk satu akun.")
-            isi = {k: r[k] for k in ("copy_1", "copy_2", "produk_1", "produk_2") if k in TEMPLATE.get(template, {}).get("wajib", ["copy_1"])}
+            isi = {k: r[k] for k in ("copy_1", "copy_2", "copy_3", "produk_1", "produk_2") if k in TEMPLATE.get(template, {}).get("wajib", ["copy_1"])}
             if template == "2" and r["posisi_produk"]:
                 isi["posisi_produk"] = r["posisi_produk"].lower()
             if r["warna"].lower() not in ("", "olah", "asli"):

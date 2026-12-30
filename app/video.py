@@ -11,7 +11,7 @@ from pathlib import Path
 import psycopg
 from psycopg.rows import dict_row
 
-from . import render
+from . import cerita, render
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("video")
@@ -67,10 +67,17 @@ def kerjakan(v, conn):
     kunci = hashlib.sha256(v["footage"].encode()).hexdigest()[:16]
     asli = v["isi"].get("warna") == "asli"
     olahan = OLAHAN / f"{kunci}{'-asli' if asli else ''}.mp4"
-    lapisan = render.lapisan(v["template"], v["isi"], PRODUK, ambil_foto)
+    alur = v["isi"].get("alur")
+    lama_klip, teks = cerita.tahapan(alur, v["isi"].get("letak")) if alur else ([], [])
+    bagian = range(1, len(teks) + 1) if alur else (1, 2, 3) if render.TEMPLATE.get(v["template"], {}).get("bertahap") else (1,)
+    if alur:
+        lapisan = [render.lapisan("1", {"copy_1": t, "gaya": v["isi"].get("gaya", "putih"), "letak": di}, PRODUK) for t, _, _, di in teks]
+    else:
+        lapisan = [render.lapisan(v["template"], v["isi"], PRODUK, ambil_foto, i) for i in bagian]
     if ids := v["isi"].get("potongan"):
         baris = {r["id"]: r for r in conn.execute("select id, file, peran from potongan where id = any(%s)", (ids,))}
-        bahan = [(DASAR / "potongan" / baris[i]["file"], baris[i]["peran"]) for i in ids if i in baris]
+        lama = lama_klip or [baris[i]["peran"] if i in baris else "isi" for i in ids]
+        bahan = [(DASAR / "potongan" / baris[i]["file"], d) for i, d in zip(ids, lama) if i in baris]
         if len(bahan) < len(ids) or not all(f.is_file() for f, _ in bahan):
             raise render.TidakBisa("Sebagian potongan footage sudah tidak ada.")
     else:
@@ -80,12 +87,14 @@ def kerjakan(v, conn):
     akun = re.sub(r"[^\w.-]", "", v["akun"]) or "akun"
     tujuan = HASIL / akun / f"{v['id']:05d}-t{v['template']}.mp4"
     tujuan.parent.mkdir(parents=True, exist_ok=True)
-    png = OLAHAN / f"{v['id']}.png"
+    png = [OLAHAN / f"{v['id']}-{i}.png" for i in bagian]
     try:
-        lapisan.save(png)
-        durasi = render.buat(bahan, png, tujuan)
+        for gambar, file in zip(lapisan, png):
+            gambar.save(file)
+        durasi = render.buat(bahan, png, tujuan, [(a, b) for _, a, b, _ in teks] or None)
     finally:
-        png.unlink(missing_ok=True)
+        for file in png:
+            file.unlink(missing_ok=True)
     return str(tujuan.relative_to(HASIL)), durasi
 
 
