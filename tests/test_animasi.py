@@ -208,3 +208,9 @@ def test_every_reason_reaches_the_brain(c):
     m = {x["catatan"]: x for x in c.get("/api/pabrik/masukan", headers=KUNCI).json()}
     assert m["Produknya kekecilan"]["produk"] == "Manjacare Feminine Wash" and m["Produknya kekecilan"]["bagian"] == "Video animasi"
     assert m["Kaku banget"]["konteks"] == "Kulit cerah" and m["Pembukanya garing"]["bagian"] == "Naskah animasi" and c.get("/api/pabrik/masukan").status_code == 401
+
+
+def test_a_paused_script_waits_in_line(c):
+    i = minta(c).json()["id"]; pabrik(c, "ambil?jenis=naskah"); assert status(i) == "menulis"
+    pabrik(c, "tunda", id=i, pesan="Menunggu"); assert status(i) == "antre"
+    assert pabrik(c, "ambil?jenis=naskah").json()["id"] == i

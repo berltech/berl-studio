@@ -292,7 +292,7 @@ def buat_pabrik(db):
     @r.post("/tunda")
     def tunda(body: Gagal, conn: Db):
         """Bukan gagal: videonya kembali ke antrean dan dilanjutkan sendiri nanti."""
-        conn.execute("update animasi set status = 'siap', tahap = '', persen = 0, pesan = %s where id = %s and status = 'membuat'", (body.pesan, body.id))
+        conn.execute("update animasi set status = case status when 'membuat' then 'siap' else 'antre' end, tahap = '', persen = 0, pesan = %s where id = %s and status in ('menulis', 'membuat')", (body.pesan, body.id))
         return {"ok": True}
 
     @r.post("/lapor")
