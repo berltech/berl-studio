@@ -1,7 +1,7 @@
 // Ruang periksa video: satu video besar, keputusan di sampingnya, lalu otomatis pindah ke video berikutnya.
 import { pilihProduk } from "./animasi.js";
 import { muatUlangDraf } from "./buat.js";
-import { angka, api, bagian, copyDari, dasar, gagal, ganti, gantiAlamat, h, isian, kabari, keadaan, kirim, opsi, pilih, rute, segarkanMenu, tab, tampilkan, tunda } from "./inti.js";
+import { angka, api, bagian, copyDari, dasar, gagal, ganti, gantiAlamat, h, isian, kabari, kapan, keadaan, kirim, opsi, pilih, rute, segarkanMenu, tab, tampilkan, tunda } from "./inti.js";
 
 const LABEL = { jadi: "Menunggu", proses: "Sedang dibuat", disetujui: "Disetujui", ditolak: "Ditolak", gagal: "Gagal" };
 const KOSONG = { jadi: ["Tidak ada video yang menunggu", "Buat video baru, dan hasilnya muncul di sini."], proses: ["Tidak ada video yang sedang dibuat", "Video yang selesai pindah ke daftar yang menunggu keputusanmu."], disetujui: ["Belum ada video yang disetujui", "Video yang disetujui bisa diunduh sekaligus per akun dari sini."],
@@ -48,7 +48,7 @@ function revisi(v, catatan, info, keluarkan) {
 function ruang(d, status) {
   let rows = d.rows, i = Math.max(0, rows.findIndex((v) => String(v.id) === bagian(2))), sibuk = false;
   const panggung = h("div", { class: "panggung" }), detail = h("div", { class: "detail" }), daftar = h("ol", { class: "antrean-video" }), wadah = h("div", { class: "ruang" }, daftar, panggung, detail);
-  const ubin = (v, n) => h("li", {}, h("button", { type: "button", "aria-current": n === i ? "true" : null, "aria-label": `Video ${n + 1} dari ${rows.length}: ${copyDari(v.isi)}`, onclick: () => ke(n) }, h("img", { src: sampul(v), alt: "", width: "54", height: "96", loading: "lazy" }), h("span", {}, copyDari(v.isi))));
+  const ubin = (v, n) => h("li", {}, h("button", { type: "button", "aria-current": n === i ? "true" : null, "aria-label": `Video ${n + 1} dari ${rows.length}: ${copyDari(v.isi)}`, onclick: () => ke(n) }, h("img", { src: sampul(v), alt: "", width: "54", height: "96", loading: "lazy" }), h("span", {}, copyDari(v.isi), h("span", { class: "redup kecil kapan" }, kapan(v.dibuat)))));
   function ke(n, putar = true) {
     i = Math.max(0, Math.min(rows.length - 1, n));
     const v = rows[i];
@@ -82,7 +82,7 @@ function ruang(d, status) {
       h("div", { class: "keputusan" }, h("div", { class: "aksi" }, v.status !== "disetujui" && h("button", { type: "button", class: "putus", onclick: () => putus("disetujui") }, "Setujui"), v.status !== "ditolak" && h("button", { type: "button", class: "garis", onclick: () => putus("ditolak") }, "Tolak")),
         revisi(v, catatan, info, keluarkan), v.pesan && h("p", { class: "redup" }, v.pesan),
         h("div", { class: "aksi pindah" }, h("button", { type: "button", class: "sunyi", disabled: i === 0, onclick: () => ke(i - 1) }, "Sebelumnya"), h("button", { type: "button", class: "sunyi", disabled: i === rows.length - 1, onclick: () => ke(i + 1) }, "Berikutnya")), info),
-      h("dl", { class: "fakta" }, [["Akun", `@${v.akun}`], ["Bahan", asal(v)], ["Durasi", lama(v.durasi)]].filter(([, x]) => x).map(([k, x]) => h("div", {}, h("dt", {}, k), h("dd", {}, x)))),
+      h("dl", { class: "fakta" }, [["Akun", `@${v.akun}`], ["Bahan", asal(v)], ["Durasi", lama(v.durasi)], ["Dibuat", kapan(v.dibuat)]].filter(([, x]) => x).map(([k, x]) => h("div", {}, h("dt", {}, k), h("dd", {}, x)))),
       v.caption && h("section", { class: "caption" }, h("h3", {}, "Caption"), h("p", { class: "prosa" }, v.caption), h("button", { type: "button", class: "sunyi", onclick: async () => { try { await navigator.clipboard.writeText(v.caption); kabari("Caption disalin."); } catch { kabari("Browser tidak mengizinkan salin otomatis. Blok teksnya, lalu salin sendiri.", true); } } }, "Salin caption")),
       skor(v.tinjauan), h("a", { class: "unduh", href: `/api/studio/video/${v.id}?unduh=true`, download: "" }, "Unduh video"), h("p", { class: "pintasan redup kecil" }, "Di keyboard: ", h("kbd", {}, "S"), " setujui, ", h("kbd", {}, "T"), " tolak, ", h("kbd", {}, "↑"), " ", h("kbd", {}, "↓"), " pindah video."));
   }
@@ -115,7 +115,7 @@ function kisi(d) {
     const siap = v.durasi && bisa.includes(v), teks = copyDari(v.isi);
     return h("article", { class: "klip" }, siap ? video(v, { muted: true }) : h("div", { class: "menunggu" }, { antre: "Menunggu giliran", proses: "Sedang dirender" }[v.status] ?? "Tidak jadi"),
       bisa.includes(v) ? h("label", { class: "centang" }, h("input", { type: "checkbox", onchange: (e) => { e.target.checked ? dipilih.add(v.id) : dipilih.delete(v.id); segarkan(); } }), h("span", { class: "judul-klip" }, teks)) : h("p", { class: "judul-klip" }, teks),
-      h("p", { class: "redup kecil nama" }, `@${v.akun}, ${asal(v)}`), v.pesan && h("p", { class: "salah" }, v.pesan));
+      h("p", { class: "redup kecil nama" }, `@${v.akun}, ${asal(v)}`), h("p", { class: "redup kecil" }, kapan(v.dibuat, "Dibuat ")), v.pesan && h("p", { class: "salah" }, v.pesan));
   }));
   segarkan();
   return h("div", {}, semua, info, massal, daftar);

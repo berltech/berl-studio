@@ -1,4 +1,4 @@
-import { angka, api, dasar, gagal, ganti, h, isian, kabari, kirim, opsi, pilih, tampilkan, tunda } from "./inti.js";
+import { angka, api, dasar, gagal, ganti, h, isian, kabari, kapan, kirim, opsi, pilih, tampilkan, tunda } from "./inti.js";
 
 /* Animasi: isi topik, tinjau naskah, lalu tunggu videonya */
 
@@ -60,6 +60,7 @@ function barisAnimasi(a) {
   const alat = h("div", { class: "aksi" }, a.video_status && h("a", { class: "tombol garis", href: `#/hasil/${a.video_status}/${a.video_id}` }, "Lihat videonya"), a.status === "gagal" && h("button", { type: "button", onclick: () => aksi("/coba", "POST") }, "Coba lagi"), !jalan && hapus);
   const keterangan = { antre: "Menunggu giliran ditulis", siap: "Menunggu giliran render", menulis: a.tahap || "Menulis naskah", membuat: a.tahap || "Menyiapkan video", jadi: "Selesai", gagal: "Gagal" }[a.status];
   return h("li", {}, a.video_status ? h("a", { class: "sampul", href: `#/hasil/${a.video_status}/${a.video_id}`, "aria-label": `Buka video ${a.naskah?.judul ?? a.topik}` }, h("img", { src: `/api/studio/video/${a.video_id}/sampul`, alt: "", width: "72", height: "128", loading: "lazy" })) : h("span", { class: "sampul kosong" }), h("div", {}, h("h3", {}, a.naskah?.judul ?? a.topik), h("p", { class: "redup kecil" }, `${MODE[a.mode][0]}${a.produk ? `, ${a.produk}` : ""}, @${a.akun}`), a.revisi && h("p", { class: "kecil" }, `Revisi: ${a.revisi.catatan}`),
+    h("p", { class: "redup kecil" }, a.status === "jadi" && a.video_dibuat ? kapan(a.video_dibuat, "Dibuat ") : kapan(a.dibuat, "Diminta ")),
     h("p", { class: a.status === "gagal" ? "salah" : null, role: jalan ? "status" : null }, `${keterangan}${a.persen && jalan ? `, ${a.persen}%` : ""}${jalan && a.diam ? ". Pekerjanya belum memberi kabar, tugas ini akan diambil ulang otomatis." : ""}`),
     a.status === "membuat" && h("progress", { max: 100, value: a.persen || null, "aria-label": "Kemajuan render" }), a.pesan && h("p", { class: a.status === "gagal" ? "salah" : "redup" }, a.pesan), catatanPengamat(a.tinjauan), rekapWaktu(a.waktu), info, alat));
 }

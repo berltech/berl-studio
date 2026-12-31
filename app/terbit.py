@@ -145,7 +145,7 @@ def buat_router(db):
         jumlah = {k: 0 for k in ("menunggu", "disetujui", "ditolak")}
         for x in conn.execute("select status, count(*) n from gambar where status = any(%s) group by 1", (list(jumlah),)):
             jumlah[x["status"]] = x["n"]
-        return dict(rows=conn.execute("""select g.id, g.judul, g.caption, g.klaim, g.alasan, g.status, p.brand, p.produk, p.ukuran from gambar g join permintaan_gambar p on p.id = g.permintaan_id
+        return dict(rows=conn.execute("""select g.id, g.dibuat, g.judul, g.caption, g.klaim, g.alasan, g.status, p.brand, p.produk, p.ukuran from gambar g join permintaan_gambar p on p.id = g.permintaan_id
                         where g.status = %s order by g.id desc limit 60""", (status,)).fetchall(), jumlah=jumlah,
                     antre=conn.execute("""select p.id, p.brand, p.produk, p.ukuran, p.jumlah, p.dari_gambar, p.status, (select count(*) from gambar g where g.permintaan_id = p.id and g.status = 'menunggu') selesai,
                         (select count(*) from gambar g where g.permintaan_id = p.id) dicoba from permintaan_gambar p
@@ -258,8 +258,8 @@ def buat_router(db):
         bebas = "not exists (select 1 from posting p where p.{} = x.id and p.status not in ('ditolak', 'batal'))"
         return dict(rows=rows, akun=daftar_akun(conn), siap_sambung=bool(os.environ.get("TTS_APP_KEY")),
                     produk=conn.execute("select akun_id, produk_id, nama from produk_shop where aktif order by nama limit 3000").fetchall(),
-                    video=[dict(id=v["id"], akun=v["akun"], **isi_video(v)) for v in conn.execute(f"select x.* from video x where x.status = 'disetujui' and x.file is not null and {bebas.format('video_id')} order by x.id desc limit 200")],
-                    gambar=conn.execute(f"select x.id, x.judul, q.brand, q.ukuran from gambar x join permintaan_gambar q on q.id = x.permintaan_id where x.status = 'disetujui' and {bebas.format('gambar_id')} order by x.id desc limit 100").fetchall())
+                    video=[dict(id=v["id"], dibuat=v["dibuat"], akun=v["akun"], **isi_video(v)) for v in conn.execute(f"select x.* from video x where x.status = 'disetujui' and x.file is not null and {bebas.format('video_id')} order by x.id desc limit 200")],
+                    gambar=conn.execute(f"select x.id, x.dibuat, x.judul, q.brand, q.ukuran from gambar x join permintaan_gambar q on q.id = x.permintaan_id where x.status = 'disetujui' and {bebas.format('gambar_id')} order by x.id desc limit 100").fetchall())
 
     @r.post("/jadwal", status_code=202)
     def susun(body: Susun, conn: Db):

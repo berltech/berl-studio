@@ -141,7 +141,7 @@ def buat_router(db):
 
     @r.get("")
     def daftar(conn: Db):
-        return dict(rows=conn.execute("""select id, dibuat, topik, mode, arahan, akun, langsung, status, tahap, persen, naskah, pesan, waktu, video_id, tinjauan, revisi, produk_id, (select f.nama from foto_produk f where f.id = produk_id) produk, (select v.status from video v where v.id = video_id) video_status,
+        return dict(rows=conn.execute("""select id, dibuat, topik, mode, arahan, akun, langsung, status, tahap, persen, naskah, pesan, waktu, video_id, tinjauan, revisi, produk_id, (select f.nama from foto_produk f where f.id = produk_id) produk, (select v.status from video v where v.id = video_id) video_status, (select v.dibuat from video v where v.id = video_id) video_dibuat,
             extract(epoch from now() - mulai)::int berjalan, (denyut is null or denyut < now() - interval '4 minutes') diam from animasi
             order by status in ('jadi','gagal'), status <> 'tinjau', id desc limit 60""").fetchall(),
             mesin=conn.execute("select isi, extract(epoch from now() - diubah)::int umur from status_mesin where kunci = 'colab'").fetchone(),

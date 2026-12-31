@@ -478,3 +478,4 @@ dl.mesin { display: flex; flex-wrap: wrap; gap: 1rem 3rem; margin-top: 1.5rem; p
 .mesin .tipis strong { color: var(--salah); }
 p.mesin { margin-top: 1rem; }
 @media (max-width: 52rem) { dl.mesin { gap: .75rem 1.5rem; padding: 1rem; } }
+.kapan { display: block; margin-top: .25rem; font-weight: 400; }

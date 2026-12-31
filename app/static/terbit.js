@@ -1,5 +1,5 @@
 /* Halaman Gambar, Jadwal, dan Evaluasi: semua yang terjadi setelah konten jadi. */
-import { angka, api, bagian as bagianAlamat, ganti, gagal, h, isian, kabari, keadaan, kirim, opsi, pilih, segarkanNanti, tab, tampilkan } from "./inti.js";
+import { angka, api, bagian as bagianAlamat, ganti, gagal, h, isian, kabari, keadaan, kapan, kirim, opsi, pilih, segarkanNanti, tab, tampilkan } from "./inti.js";
 
 const BRAND = ["B Erl", "Wonderish", "Detcha"];
 const TEMPAT = { tiktok: "TikTok", instagram: "Instagram" };
@@ -48,7 +48,7 @@ function kartuGambar(g) {
   const [w, t] = RASIO[g.ukuran];
   return h("article", { class: `poster ${g.ukuran}` },
     h("a", { href: `/api/studio/gambar/${g.id}/file`, target: "_blank", rel: "noopener", "aria-label": `Buka ${g.judul} ukuran penuh` }, h("img", { src: `/api/studio/gambar/${g.id}/file`, alt: g.judul, width: String(w), height: String(t), loading: "lazy" })),
-    h("h2", {}, g.judul), h("p", { class: "redup kecil" }, [g.brand, g.produk, UKURAN[g.ukuran]].filter(Boolean).join(", ")),
+    h("h2", {}, g.judul), h("p", { class: "redup kecil" }, [g.brand, g.produk, UKURAN[g.ukuran]].filter(Boolean).join(", ")), h("p", { class: "redup kecil" }, kapan(g.dibuat, "Dibuat ")),
     g.alasan && h("p", {}, `Alasanmu: ${g.alasan}`),
     h("details", {}, h("summary", {}, "Caption dan asal klaim"), h("p", { class: "prosa" }, g.caption), h("p", { class: "prosa redup kecil" }, g.klaim ? `Asal klaim: ${g.klaim}` : "Tidak ada klaim atau angka di gambar ini.")),
     h("div", { class: "aksi" }, g.status !== "disetujui" && h("button", { type: "button", class: "putus", onclick: () => putus("disetujui") }, "Setujui"),
@@ -147,7 +147,7 @@ export async function halamanJadwal() {
   const susun = h("button", { type: "button", onclick: () => lakukan(info, async () => { const r = await kirim("studio/jadwal", { akun_id: Number(jadwalState.akun), video: [...jadwalState.video], gambar: [...jadwalState.gambar] }); jadwalState.video.clear(); jadwalState.gambar.clear(); return r; }, (r) => `${angka(r.antre)} konten dikirim ke Agent Uploader.`) });
   const hitung = () => { const n = jadwalState.video.size + jadwalState.gambar.size; susun.textContent = n ? `Susun jadwal ${angka(n)} konten` : "Pilih konten dulu"; susun.disabled = !n; };
   hitung();
-  const ubin = (jenis, x, src, teks) => h("label", {}, h("input", { type: "checkbox", checked: jadwalState[jenis].has(x.id), onchange: (e) => { e.target.checked ? jadwalState[jenis].add(x.id) : jadwalState[jenis].delete(x.id); hitung(); } }), h("img", { src, alt: "", width: "120", height: "160", loading: "lazy" }), h("span", { class: "nama" }, teks));
+  const ubin = (jenis, x, src, teks) => h("label", {}, h("input", { type: "checkbox", checked: jadwalState[jenis].has(x.id), onchange: (e) => { e.target.checked ? jadwalState[jenis].add(x.id) : jadwalState[jenis].delete(x.id); hitung(); } }), h("img", { src, alt: "", width: "120", height: "160", loading: "lazy" }), h("span", { class: "nama" }, teks, h("span", { class: "redup kecil kapan" }, kapan(x.dibuat))));
   const perHari = (rows, tampil) => { const m = new Map(); for (const p of rows) { const k = p.jadwal ? hari(p.jadwal) : "Belum ada waktu"; m.set(k, [...(m.get(k) ?? []), p]); } return [...m].map(([k, r]) => h("div", { class: "hari" }, h("h3", { class: "judul-hari" }, k), h("ul", {}, r.map(tampil)))); };
   const bagian = (judul, teks, rows) => rows.length > 0 && h("section", { class: "blok" }, h("h2", {}, `${judul} (${angka(rows.length)})`), teks && h("p", { class: "redup" }, teks), perHari(rows, (p) => barisJadwal(p, d.produk.filter((x) => x.akun_id === p.akun_id), dipilih, segarkan)));
   const ada = d.video.length + d.gambar.length;

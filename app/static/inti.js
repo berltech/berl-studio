@@ -24,6 +24,9 @@ export function ikon(nama) {
   return s;
 }
 export const angka = (n) => new Intl.NumberFormat("id-ID").format(n);
+const TANGGAL = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
+/** Tanggal dan jam Jakarta, misalnya 31 Des 2026, 19.02 WIB. */
+export const kapan = (t, awalan = "") => h("time", { datetime: t }, `${awalan}${TANGGAL.format(new Date(t))} WIB`);
 export const ganti = (el, ...anak) => el.replaceChildren(...anak.flat(4).filter((c) => c != null && c !== false));
 
 export async function api(path, opsi) {
