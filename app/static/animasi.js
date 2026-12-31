@@ -88,7 +88,7 @@ function mesinColab(m) {
   if (!m) return h("p", { class: "mesin redup" }, "Sisa unit Colab belum terbaca.");
   const s = m.isi, n = (x) => x.toLocaleString("id-ID", { maximumFractionDigits: 1 });
   if (s.saldo == null) return h("p", { class: "mesin salah" }, "Akun Colab tidak terhubung. Video tetap dibuat di VPS, hanya lebih lama.");
-  return h("dl", { class: "mesin" }, [["Sisa unit Colab", n(s.saldo), `cukup untuk sekitar ${angka(Math.floor(s.saldo / s.per_video))} video`], ["Terpakai hari ini", `${n(s.hari_ini)} dari ${n(s.batas_hari)}`, "batas harian Studio"], ["Mesin T4", s.menyala ? "Menyala" : "Mati", m.umur > 900 ? `dibaca ${angka(Math.round(m.umur / 60))} menit lalu` : s.menyala ? "sedang dipakai" : "menyala sendiri saat dibutuhkan"]].map(([k, v, ket]) => h("div", { class: k === "Sisa unit Colab" && s.saldo < 20 ? "tipis" : null }, h("dt", {}, k), h("dd", {}, h("strong", {}, v), h("span", { class: "redup kecil" }, ket)))));
+  return h("dl", { class: "mesin" }, [["Sisa unit Colab", n(s.saldo), `cukup untuk sekitar ${angka(Math.floor(s.saldo / s.per_video))} video`], ["Terpakai hari ini", `${n(s.hari_ini)} unit`, "tanpa batas harian"], ["Mesin T4", s.menyala ? "Menyala" : "Mati", m.umur > 900 ? `dibaca ${angka(Math.round(m.umur / 60))} menit lalu` : s.menyala ? "sedang dipakai" : "menyala sendiri saat dibutuhkan"]].map(([k, v, ket]) => h("div", { class: k === "Sisa unit Colab" && s.saldo < 20 ? "tipis" : null }, h("dt", {}, k), h("dd", {}, h("strong", {}, v), h("span", { class: "redup kecil" }, ket)))));
 }
 
 export async function halamanAnimasi() {

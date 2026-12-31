@@ -47,7 +47,6 @@ class Mesin(BaseModel):
     saldo: float | None = None
     menyala: bool = False
     hari_ini: float = 0
-    batas_hari: float = 0
     per_video: float = 0.1
 
 

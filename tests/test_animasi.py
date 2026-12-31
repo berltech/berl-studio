@@ -195,7 +195,7 @@ def test_rejection_note_reaches_the_next_script(c):
 
 
 def test_machine_status_is_shown(c):
-    pabrik(c, "mesin", saldo=199.9, menyala=True, hari_ini=0.4, batas_hari=5)
+    pabrik(c, "mesin", saldo=199.9, menyala=True, hari_ini=0.4)
     m = c.get("/api/studio/animasi").json()["mesin"]; assert m["isi"]["saldo"] == 199.9 and m["isi"]["menyala"] and m["umur"] < 5
 
 
