@@ -6,3 +6,4 @@ itsdangerous==2.2.0
 mcp==1.30.0
 pillow==11.3.0
 numpy==2.3.3
+yt-dlp[default,curl-cffi]

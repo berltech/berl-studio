@@ -25,7 +25,7 @@ def test_designer_renders_sees_problems_and_submits():
     for buruk in ("<script>fetch('/')</script>", "<img src='https://contoh.com/a.png'>", "<div onclick=\"x()\">a</div>", "<style>@import 'x'</style>"):
         assert coba(buruk + " " * 80)[1]
     names, err, out = coba("<style>h1{position:absolute;left:900px;top:20px;font-size:60px;white-space:nowrap}</style><h1>Teks ini keluar dari layar</h1><img src=\"foto/999\">")
-    assert names == ["lihat_foto", "coba_desain", "kirim_desain"] and not err
+    assert names == ["lihat_foto", "coba_desain", "kirim_desain", "cek_area_aman"] and not err
     r = json.loads(out)
     assert any("keluar" in m for m in r["masalah"]) and any("tidak ditemukan" in m for m in r["masalah"])
     assert k.call("desainer", "kirim_desain", gambar_id=r["gambar_id"], judul="Uji", caption="Isi")[1]

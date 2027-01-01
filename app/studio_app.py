@@ -29,6 +29,18 @@ async def lifespan(_):
     pool.close()
 
 
+def publik(request: Request):
+    """Permintaan dari link publik Tailscale Funnel selalu membawa header ini. Alamat Tailscale biasa tidak."""
+    return "x-forwarded-for" in request.headers or "x-forwarded-host" in request.headers
+
+
+def peran(request: Request):
+    """Sesi demo ikut mati begitu DEMO_PASSWORD dikosongkan. Lewat link publik hanya akun demo yang berlaku."""
+    if request.session.get("demo") and os.environ.get("DEMO_PASSWORD"):
+        return "demo"
+    return "pemilik" if request.session.get("studio") and not publik(request) else None
+
+
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 
@@ -37,11 +49,17 @@ async def jaga(request: Request, call_next):
     path = request.url.path
     # Pekerja animasi memakai token sendiri dan hanya bisa membuka alamat pabrik.
     if path.startswith("/api/pabrik/"):
+        if publik(request):
+            return JSONResponse({"detail": "Tidak ada."}, 404)
         if not hmac.compare_digest(request.headers.get("x-pabrik", "").encode(), os.environ["PABRIK_TOKEN"].encode()):
             return JSONResponse({"detail": "Ditolak."}, 401)
         return await call_next(request)
-    if path.startswith("/api/") and path != "/api/login" and not request.session.get("studio"):
-        return JSONResponse({"detail": "Sesi berakhir. Masuk lagi."}, 401)
+    if path.startswith("/api/") and path != "/api/login":
+        siapa = peran(request)
+        if not siapa:
+            return JSONResponse({"detail": "Sesi berakhir. Masuk lagi."}, 401)
+        if siapa == "demo" and request.method not in ("GET", "HEAD") and path != "/api/logout":
+            return JSONResponse({"detail": "Akun demo hanya bisa melihat, tidak bisa mengubah apa pun."}, 403)
     if request.method != "GET":
         origin = request.headers.get("origin")
         if origin and origin.split("://", 1)[-1] != request.headers.get("host"):
@@ -66,19 +84,24 @@ class Masuk(BaseModel):
     password: str
 
 
-gagal: list[float] = []
+# Percobaan dari link publik dihitung terpisah, supaya orang luar tidak bisa mengunci pemilik.
+gagal: dict[bool, list[float]] = {True: [], False: []}
 
 
 @app.post("/api/login")
 def masuk(body: Masuk, request: Request):
     now = time.monotonic()
-    gagal[:] = [t for t in gagal if now - t < 300]
-    if len(gagal) >= 10:
+    luar = publik(request)
+    daftar = gagal[luar] = [t for t in gagal[luar] if now - t < 300]
+    if len(daftar) >= 10:
         raise HTTPException(429, "Terlalu banyak percobaan. Coba lagi 5 menit lagi.")
-    if not hmac.compare_digest(body.password.encode(), os.environ["APP_PASSWORD"].encode()):
-        gagal.append(now)
+    cocok = lambda sandi: bool(sandi) and hmac.compare_digest(body.password.encode(), sandi.encode())
+    demo = cocok(os.environ.get("DEMO_PASSWORD"))
+    if not demo and (luar or not cocok(os.environ["APP_PASSWORD"])):
+        daftar.append(now)
         raise HTTPException(401, "Password salah.")
-    request.session["studio"] = True
+    request.session.clear()
+    request.session["demo" if demo else "studio"] = True
     return {"ok": True}
 
 

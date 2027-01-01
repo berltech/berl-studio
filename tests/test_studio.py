@@ -127,3 +127,27 @@ def test_script_rejection_needs_reason(c):
     assert c.post(u, json=dict(keputusan="ditolak")).status_code == 422
     assert c.post(u, json=dict(keputusan="ditolak", alasan="kaku")).status_code == 200
     assert c.get("/api/studio/naskah?status=ditolak").json()["rows"][0]["alasan"] == "kaku"
+
+
+def test_demo_account_can_only_look(c, monkeypatch):
+    luar = {"x-forwarded-for": "203.0.113.9"}
+    d = TestClient(app)
+    assert d.post("/api/login", json={"password": "coba-demo"}).status_code == 401
+    monkeypatch.setenv("DEMO_PASSWORD", "coba-demo")
+    assert d.post("/api/login", json={"password": "coba-demo"}, headers=luar).status_code == 200
+    assert d.get("/api/studio/hasil", headers=luar).status_code == 200
+    for metode, alamat in (("POST", "studio/hasil/keputusan"), ("POST", "studio/animasi"), ("DELETE", "studio/animasi/1"), ("POST", "studio/hasil/hapus")):
+        assert d.request(metode, f"/api/{alamat}", json={}, headers=luar).status_code == 403, alamat
+    monkeypatch.setenv("DEMO_PASSWORD", "")
+    assert d.get("/api/studio/hasil", headers=luar).status_code == 401
+
+
+def test_public_link_refuses_owner_and_worker(c):
+    luar = {"x-forwarded-for": "203.0.113.9"}
+    d = TestClient(app)
+    assert d.post("/api/login", json={"password": os.environ["APP_PASSWORD"]}, headers=luar).status_code == 401
+    assert d.get("/api/pabrik/masukan", headers={**luar, "x-pabrik": os.environ["PABRIK_TOKEN"]}).status_code == 404
+    for _ in range(12):
+        r = d.post("/api/login", json={"password": "salah"}, headers=luar)
+    assert r.status_code == 429
+    assert d.post("/api/login", json={"password": os.environ["APP_PASSWORD"]}).status_code == 200

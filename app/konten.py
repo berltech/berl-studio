@@ -27,7 +27,7 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 
-from . import cerita, konten_terbit, performa, render
+from . import cerita, konten_terbit, konten_tiktok, performa, render
 
 log = logging.getLogger("uvicorn.error")
 pool = ConnectionPool(os.environ["KONTEN_DATABASE_URL"], min_size=1, max_size=4, open=False, kwargs={"row_factory": dict_row})
@@ -422,6 +422,8 @@ LAYANAN = {"riset": (riset, None), "copywriter": (copywriter, tugas_copywriter),
            **konten_terbit.pasang(pool, layanan, tanpa_pisah_panjang, ambil, kabari, PRODUKSI, DASHBOARD)}
 mounts, apps = [], []
 for nama, (server, ambil_tugas) in LAYANAN.items():
+    for alat in konten_tiktok.PAKAI.get(nama, []):
+        server.tool()(alat)
     web = server.streamable_http_app()
     if ambil_tugas:
         web.router.routes.append(Route("/tugas", tugas(ambil_tugas), methods=["POST"]))

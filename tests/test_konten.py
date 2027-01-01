@@ -37,7 +37,7 @@ IDE = dict(brand="UJI", judul="UJI ide pertama untuk tes", sudut="Sudut yang cuk
 
 
 def test_each_agent_sees_only_its_tools():
-    assert set(call("riset", "daftar_ide_terakhir")[0]) == {"tren_google_indonesia", "hasil_konten_sebelumnya", "daftar_ide_terakhir", "simpan_ide"}
+    assert set(call("riset", "daftar_ide_terakhir")[0]) == {"tren_google_indonesia", "hasil_konten_sebelumnya", "daftar_ide_terakhir", "simpan_ide", "video_menonjol", "nilai_hook"}
     with pytest.raises(BaseException):
         call("checker", "beri_hasil", token="copywriter", naskah_id=1, hasil="lolos", temuan="xxxxx")
     with pytest.raises(urllib.error.HTTPError):

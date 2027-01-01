@@ -36,6 +36,7 @@ services:
       TTS_APP_KEY: ${TTS_APP_KEY:-}
       SESSION_SECRET: ${STUDIO_SESSION_SECRET:?}
       PABRIK_TOKEN: ${PABRIK_TOKEN:?}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       TZ: Asia/Jakarta
     ports: ["127.0.0.1:${PORT:-8090}:8090"]
     volumes: ["/home/berldigi/produksi:/produksi"]
