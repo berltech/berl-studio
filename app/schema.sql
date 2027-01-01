@@ -334,3 +334,15 @@ create table if not exists masukan_video (
 -- Keadaan mesin Colab, dikirim pekerja animasi tiap beberapa menit.
 create table if not exists status_mesin (kunci text primary key, isi jsonb not null, diubah timestamptz not null default now());
 alter table masukan_video add column if not exists produk text not null default '';
+
+-- Retensi video TikTok dari MCP resmi. Dicocokkan dengan video Studio lewat caption dan durasi.
+create table if not exists retensi (
+  item_id text primary key,
+  akun text not null,
+  animasi_id int references animasi (id) on delete set null,
+  video_id int,
+  tayang timestamptz not null,
+  diukur timestamptz not null default now(),
+  views int not null,
+  isi jsonb not null
+);

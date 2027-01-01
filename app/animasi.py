@@ -2,6 +2,7 @@
 import os
 import re
 from pathlib import Path
+from difflib import SequenceMatcher
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -48,6 +49,30 @@ class Mesin(BaseModel):
     menyala: bool = False
     hari_ini: float = 0
     per_video: float = 0.1
+
+
+class Retensi(BaseModel):
+    item_id: Annotated[str, StringConstraints(pattern=r"^\d{6,30}$")]
+    akun: Annotated[str, StringConstraints(max_length=60)]
+    caption: str = ""
+    link: str = ""
+    tayang: int
+    durasi: float = 0
+    views: int = 0
+    kurva: dict[str, float] = {}
+    model_config = {"extra": "allow"}
+
+
+class KirimRetensi(BaseModel):
+    video: Annotated[list[Retensi], Field(max_length=3000)]
+
+
+def cocokkan(v, calon):
+    """Caption sering disunting sebelum diposting, jadi dicari yang paling mirip. Durasi yang jauh berbeda berarti bukan videonya."""
+    rapi = lambda t: " ".join(w for w in t.lower().split() if not w.startswith("#"))[:400]
+    nilai = [(SequenceMatcher(None, rapi(v.caption), rapi(c["caption"] or ""), autojunk=False).ratio(), c) for c in calon if c["caption"] and abs((c["durasi"] or 0) - v.durasi) <= 4]
+    n, c = max(nilai, key=lambda x: x[0], default=(0, None))
+    return c if n >= 0.6 else None
 
 
 class MintaIde(BaseModel):
@@ -255,6 +280,22 @@ def buat_pabrik(db):
             union all select g.dibuat, 'Gambar', case g.status when 'ditolak' then 'tolak' else 'revisi' end, p.produk, g.judul, g.alasan from gambar g join permintaan_gambar p on p.id = g.permintaan_id where coalesce(g.alasan, '') <> ''
             union all select dibuat, 'Jadwal posting', 'revisi', coalesce(judul_produk, ''), coalesce(caption, ''), catatan from posting where coalesce(catatan, '') <> '') x
             order by waktu desc limit 200""").fetchall()
+
+    @r.post("/retensi")
+    def retensi(body: KirimRetensi, conn: Db):
+        calon = conn.execute("select a.id animasi_id, v.id video_id, v.caption, v.durasi from animasi a join video v on v.id = a.video_id").fetchall()
+        for v in body.video:
+            c = cocokkan(v, calon) or {}
+            conn.execute("""insert into retensi (item_id, akun, animasi_id, video_id, tayang, views, isi) values (%s, %s, %s, %s, to_timestamp(%s), %s, %s)
+                on conflict (item_id) do update set diukur = now(), views = excluded.views, isi = excluded.isi, animasi_id = coalesce(excluded.animasi_id, retensi.animasi_id), video_id = coalesce(excluded.video_id, retensi.video_id)""",
+                         (v.item_id, v.akun, c.get("animasi_id"), c.get("video_id"), v.tayang, v.views, Jsonb(v.model_dump())))
+        rows = conn.execute("select r.isi, r.animasi_id, r.video_id, a.naskah->>'judul' judul, a.naskah->'uji' uji from retensi r left join animasi a on a.id = r.animasi_id order by r.tayang desc limit 200").fetchall()
+        return {"rows": [{**x["isi"], "animasi_id": x["animasi_id"], "video_id": x["video_id"], "judul": x["judul"], "uji": x["uji"]} for x in rows]}
+
+    @r.post("/resep")
+    def resep(body: dict, conn: Db):
+        conn.execute("insert into status_mesin (kunci, isi) values ('resep', %s) on conflict (kunci) do update set isi = excluded.isi, diubah = now()", (Jsonb(body),))
+        return {"ok": True}
 
     @r.post("/mesin")
     def mesin(body: Mesin, conn: Db):

@@ -179,6 +179,23 @@ function barisEvaluasi(p) {
     h("div", { class: "angka" }, h("strong", { class: p.hasil === "winning" ? "menang" : null }, status), h("p", { class: "views" }, p.views_h3 ?? p.views ? angka(p.views_h3 ?? p.views) : "Belum ada"), h("p", { class: "redup kecil" }, p.views_h3 != null ? "views di hari ketiga" : p.views != null ? `views, dibaca ${waktu(p.diukur)}` : "views"), kali != null && h("p", { class: "kecil" }, `${kali.toLocaleString("id-ID", { maximumFractionDigits: 1 })} kali median akunnya (${angka(p.median)})`)));
 }
 
+/** Garis retensi satu video sampai detik 20. Detik 10 diberi tanda, karena itu yang dikejar. */
+function garisRetensi(v) {
+  const X = 20, w = 200, t = 64, x = (s) => (s / X) * w, y = (n) => 4 + (1 - n / 100) * (t - 8), titik = Object.entries(v.kurva).map(([s, n]) => [Number(s), n]).filter(([s]) => s <= X).sort((a, b) => a[0] - b[0]);
+  const el = (tag, attrs) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k, n] of Object.entries(attrs)) e.setAttribute(k, n); return e; };
+  const g = el("svg", { viewBox: `0 0 ${w} ${t}`, width: w, height: t, class: "garis-retensi", role: "img", "aria-label": `Bertahan ${v.kurva[1] ?? 0}% di detik 1, ${v.kurva[3] ?? 0}% di detik 3, ${v.kurva[10] ?? 0}% di detik 10` });
+  g.append(el("line", { x1: x(10), x2: x(10), y1: 0, y2: t, class: "tanda-10" }), el("polyline", { points: titik.map(([s, n]) => `${x(s).toFixed(1)},${y(n).toFixed(1)}`).join(" ") }), el("circle", { cx: x(10), cy: y(v.kurva[10] ?? 0), r: 4 }));
+  return g;
+}
+function bagianRetensi(d) {
+  const r = d.resep, persen = (n) => `${Number(n ?? 0).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%`, n = d.tonton.reduce((a, v) => a + v.views, 0), kini = n ? d.tonton.reduce((a, v) => a + v.views * (v.kurva[10] ?? 0), 0) / n : 0;
+  if (!d.tonton.length) return null;
+  return h("section", { class: "blok retensi" }, h("h2", {}, "Bertahan sampai detik 10"),
+    h("div", { class: "target" }, h("p", {}, h("strong", {}, persen(kini)), ` dari target ${persen(r?.target ?? 30)}`), h("meter", { min: 0, max: 100, value: kini, "aria-label": "Rata-rata bertahan di detik 10" }), h("p", { class: "redup kecil" }, `Rata-rata ${angka(d.tonton.length)} video, ditimbang dengan views. `, kapan(d.tonton[0].diukur, "Dibaca "))),
+    r?.resep?.length > 0 && h("div", {}, h("h3", {}, "Yang dipelajari agent"), h("ul", { class: "resep" }, r.resep.map((x) => h("li", {}, x.aturan, h("span", { class: "redup kecil" }, x.status === "terbukti" ? " Terbukti" : " Masih dugaan"))))),
+    r?.uji && h("div", {}, h("h3", {}, "Sedang diuji"), h("p", {}, h("strong", {}, r.uji.yang_diuji), `. ${r.uji.cara}`)),
+    h("ul", { class: "tonton" }, d.tonton.map((v) => h("li", {}, garisRetensi(v), h("div", {}, h("h3", {}, v.link ? h("a", { href: v.link, target: "_blank", rel: "noopener" }, v.judul) : v.judul), h("p", { class: "redup kecil" }, `@${v.akun}, ${angka(v.views)} views, rata-rata ${Number(v.rata).toLocaleString("id-ID", { maximumFractionDigits: 1 })} dari ${angka(Math.round(v.durasi))} detik`), h("p", {}, `Detik 1: ${persen(v.kurva[1])}, detik 3: ${persen(v.kurva[3])}, detik 10: `, h("strong", {}, persen(v.kurva[10]))), v.uji && h("p", { class: "redup kecil" }, `Menguji: ${v.uji}`))))));
+}
 export async function halamanEvaluasi() {
   const d = await api(`studio/evaluasi?${new URLSearchParams(evaluasiState)}`), info = pesan(), infoLama = pesan(), tiktok = d.akun.filter((a) => a.platform === "tiktok");
   let akunLama = String(tiktok[0]?.id ?? "");
@@ -186,7 +203,7 @@ export async function halamanEvaluasi() {
   const buang = h("div", { class: "aksi" });
   const tawar = () => ganti(buang, h("button", { type: "button", class: "garis", onclick: () => { ganti(buang, h("p", {}, `Hapus ${angka(d.buang)} file video dari server? Postingan, angka, dan evaluasinya tetap ada.`), h("button", { type: "button", onclick: () => lakukan(info, () => kirim("studio/evaluasi/bersihkan", {}), (r) => `${angka(r.dihapus)} file video dihapus.`) }, "Hapus file"), h("button", { type: "button", class: "sunyi", onclick: tawar }, "Batal")); } }, `Hapus ${angka(d.buang)} file yang tidak winning (${d.buang_mb.toLocaleString("id-ID")} MB)`));
   tawar();
-  return [h("h1", {}, "Evaluasi konten"), info,
+  return [h("h1", {}, "Evaluasi konten"), info, bagianRetensi(d),
     h("p", { class: "pengantar" }, `Winning berarti views hari ketiga minimal ${d.batas.toLocaleString("id-ID")} kali median akun itu sendiri. Satu akun mulai dinilai setelah punya ${angka(d.minimal + 1)} posting yang terukur di jenis yang sama.`),
     d.ringkas.length > 0 && h("table", { class: "ringkas" }, h("caption", {}, "Hasil per jenis"), h("thead", {}, h("tr", {}, ["Jenis", "Winning", "Dinilai", "Data kurang", "Belum hari ketiga"].map((t) => h("th", { scope: "col" }, t)))), h("tbody", {}, d.ringkas.map((r) => h("tr", {}, h("th", { scope: "row" }, r.kelompok), [r.winning, r.dinilai, r.kurang, r.menunggu].map((n) => h("td", {}, angka(n))))))),
     d.buang > 0 && buang,

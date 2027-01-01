@@ -214,3 +214,14 @@ def test_a_paused_script_waits_in_line(c):
     i = minta(c).json()["id"]; pabrik(c, "ambil?jenis=naskah"); assert status(i) == "menulis"
     pabrik(c, "tunda", id=i, pesan="Menunggu"); assert status(i) == "antre"
     assert pabrik(c, "ambil?jenis=naskah").json()["id"] == i
+
+
+def test_retention_is_matched_to_the_studio_video(c):
+    sql("truncate retensi"); i, v = jadikan(c); sql("update video set caption = 'Flek betah karena matahari terus, pakai sunscreen ya. #flek' where id = %s", v)
+    satu = dict(item_id="7725107554761739540", akun="satu", caption="Flek betah karena matahari terus, pakai sunscreen ya. #berl #lain", tayang=1798764300, durasi=30.4, views=120, rata=8, kurva={"1": 70, "3": 50, "10": 20})
+    lain = {**satu, "item_id": "7725107554761739541", "caption": "Video orang lain sama sekali"}
+    r = {x["item_id"]: x for x in pabrik(c, "retensi", video=[satu, lain]).json()["rows"]}
+    assert r[satu["item_id"]]["video_id"] == v and r[satu["item_id"]]["animasi_id"] == i and r[lain["item_id"]]["video_id"] is None
+    pabrik(c, "retensi", video=[{**satu, "views": 300}]); assert sql("select views from retensi where item_id = %s", satu["item_id"])[0][0] == 300
+    pabrik(c, "resep", target=30, resep=[dict(aturan="Mulai dari kejadian", status="dugaan")]); d = c.get("/api/studio/evaluasi").json()
+    assert len(d["tonton"]) == 2 and d["resep"]["target"] == 30

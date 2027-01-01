@@ -19,7 +19,7 @@ GRANTS = {
         grant select, update (status, percobaan, pesan, jadwal, caption, hashtag, kerkun, sound, alasan_agent, evaluasi, dievaluasi, coba_evaluasi, produk_id, judul_produk, musik_id) on posting to konten;
         grant select (akun_id, status) on sambungan_tiktok to konten; grant select on produk_shop, musik to konten; grant select, insert on cari_musik to konten; grant usage on sequence cari_musik_id_seq to konten"""),
     # Layar Studio: hanya tabel konten dan video.
-    "studio": ("STUDIO_DB_PASSWORD", """grant select, insert, update, delete on video, footage_akun, animasi, ide_animasi, masukan_video, status_mesin to studio;
+    "studio": ("STUDIO_DB_PASSWORD", """grant select, insert, update, delete on video, footage_akun, animasi, ide_animasi, masukan_video, status_mesin, retensi to studio;
         grant select on potongan, adegan, pustaka, kurasi, sinkron, permintaan_copy, copy_layar, naskah, ide to studio;
         grant insert, update on pustaka to studio; grant insert on kurasi, sinkron, permintaan_copy to studio;
         grant update (status, alasan) on copy_layar to studio; grant update (aktif, peran, isi_gambar) on potongan to studio;

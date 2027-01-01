@@ -354,7 +354,10 @@ def buat_router(db):
             where p.status = 'tayang' and {syarat} and (%(a)s = 0 or a.id = %(a)s) order by p.tayang desc limit 150""", dict(h=hasil, a=akun)).fetchall()
         ringkas = conn.execute(f"""select {performa.KELOMPOK} kelompok, count(*) filter (where p.hasil = 'winning') winning, count(*) filter (where p.hasil in ('winning', 'tidak')) dinilai,
             count(*) filter (where p.hasil = 'kurang') kurang, count(*) filter (where p.hasil is null and not p.lama) menunggu from posting p join akun_sosmed a on a.id = p.akun_id where p.status = 'tayang' group by 1 order by 1""").fetchall()
-        return dict(rows=rows, ringkas=ringkas, akun=daftar_akun(conn), batas=performa.BATAS, minimal=performa.MINIMAL, buang=len(buangan(conn)[0]), buang_mb=round(buangan(conn)[1] / 1e6, 1))
+        tonton = conn.execute("""select r.item_id, r.akun, r.video_id, r.tayang, r.diukur, r.views, r.isi->'kurva' kurva, r.isi->>'link' link, (r.isi->>'rata')::float rata, (r.isi->>'durasi')::float durasi,
+            coalesce(a.naskah->>'judul', left(r.isi->>'caption', 70)) judul, a.naskah->'uji'->>'yang_diuji' uji, v.file is not null ada_file from retensi r left join animasi a on a.id = r.animasi_id left join video v on v.id = r.video_id order by r.tayang desc limit 60""").fetchall()
+        resep = conn.execute("select isi from status_mesin where kunci = 'resep'").fetchone()
+        return dict(rows=rows, tonton=tonton, resep=resep and resep["isi"], ringkas=ringkas, akun=daftar_akun(conn), batas=performa.BATAS, minimal=performa.MINIMAL, buang=len(buangan(conn)[0]), buang_mb=round(buangan(conn)[1] / 1e6, 1))
 
     def buangan(conn):
         """File video yang tidak winning di semua akun tempatnya tayang, dan tidak sedang dijadwalkan lagi."""

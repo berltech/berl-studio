@@ -479,3 +479,18 @@ dl.mesin { display: flex; flex-wrap: wrap; gap: 1rem 3rem; margin-top: 1.5rem; p
 p.mesin { margin-top: 1rem; }
 @media (max-width: 52rem) { dl.mesin { gap: .75rem 1.5rem; padding: 1rem; } }
 .kapan { display: block; margin-top: .25rem; font-weight: 400; }
+
+/* Retensi TikTok */
+.retensi { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+.target { display: grid; gap: .5rem; max-width: 32rem; }
+.target strong { font-size: 2rem; font-weight: 800; line-height: 1.1; }
+.target meter { width: 100%; }
+.resep { display: grid; gap: .5rem; max-width: 70ch; padding-left: 1.25rem; list-style: disc; }
+.tonton { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); list-style: none; padding: 0; }
+.tonton li { display: grid; grid-template-columns: 12.5rem minmax(0, 1fr); gap: 1rem; align-items: start; }
+.tonton h3 { font-size: 1rem; }
+.garis-retensi { width: 100%; height: auto; }
+.garis-retensi polyline { fill: none; stroke: var(--pink); stroke-width: 2; stroke-linejoin: round; }
+.garis-retensi circle { fill: var(--pink); stroke: var(--kertas); stroke-width: 2; }
+.garis-retensi .tanda-10 { stroke: var(--redup); stroke-width: 1; stroke-dasharray: 3 3; }
+@media (max-width: 30rem) { .tonton li { grid-template-columns: 7rem minmax(0, 1fr); } }
